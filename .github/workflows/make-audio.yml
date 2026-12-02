@@ -1,0 +1,50 @@
+name: 음성 파일 만들기
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "tools/**"
+      - ".github/workflows/make-audio.yml"
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: make-audio
+  cancel-in-progress: false
+
+jobs:
+  audio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: edge-tts 설치
+        run: pip install edge-tts
+
+      - name: mp3 만들기 (남성 음성)
+        run: python tools/gen_audio.py
+
+      - name: 저장소에 올리기
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add audio
+          if git diff --cached --quiet; then
+            echo "바뀐 파일 없음"
+          else
+            git commit -m "음성 파일 생성 ($(ls audio/*.mp3 | wc -l)개)"
+            git push
+          fi
+
+      - name: 사이트 다시 배포
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/pages/builds" || echo "Pages 빌드 요청 실패 (몇 분 뒤 자동 반영될 수 있음)"
