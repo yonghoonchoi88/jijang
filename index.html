@@ -134,7 +134,7 @@ let fsI = store.get('fs', 1), rtI = store.get('rt', 1), shown = -1, playing = fa
 const synth = window.speechSynthesis || null;
 let voice = null;
 let kos = [];
-function pickVoice(){ if(!synth) return; kos = synth.getVoices().filter(v => /^ko/i.test(v.lang)); voice = kos.find(v => v.name === vName) || kos.find(v => /male|남/i.test(v.name) && !/female|여/i.test(v.name)) || kos.find(v => v.localService) || kos[0] || null; }
+function pickVoice(){ if(!synth) return; kos = synth.getVoices().filter(v => /^ko([-_]|$)/i.test(v.lang)); voice = kos.find(v => v.name === vName) || kos.find(v => /male|남/i.test(v.name) && !/female|여/i.test(v.name)) || kos.find(v => v.localService) || kos[0] || null; }
 let ac = null;
 function tok(){
   try{
@@ -261,7 +261,7 @@ function drawSet(){
   drawSeg('mkSeg', MK, mkI, k => { mkI = k; store.set('mk', k); drawSet(); if(k) tok(); });
   pickVoice();
   $('audBox').hidden = !AUD; $('ptBox').hidden = AUD; $('tipPhone').hidden = AUD;
-  if(AUD && !dlBusy) $('dlInfo').textContent = store.get('dl', 0) === AM.v ? '✔ 전체 저장됨 · 인터넷 없이 들을 수 있어요' : '와이파이에서 한 번 눌러 두면 인터넷 없이도 들을 수 있어요. (약 20MB)';
+  if(AUD && !dlBusy) $('dlInfo').textContent = store.get('dl', 0) === AM.v ? '✔ 전체 저장됨 · 인터넷 없이 들을 수 있어요' : '와이파이에서 한 번 눌러 두면 인터넷 없이도 들을 수 있어요. (약 27MB)';
   $('vcBox').hidden = AUD || kos.length < 2;
   $('vcList').innerHTML = kos.map((v, k) => '<button data-k="'+k+'"'+(voice && v.name === voice.name ? ' class="sel"' : '')+'>'+esc(v.name)+'</button>').join('');
   $('vcList').onclick = e => { const b = e.target.closest('button'); if(!b) return; voice = kos[+b.dataset.k]; vName = voice.name; store.set('voice', vName); drawSet(); sample(); };
