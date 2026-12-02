@@ -101,10 +101,14 @@ nav.ctl{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bar);c
   <h3>읽기 설정<button data-close>닫기</button></h3>
   <div class="set"><label>글자 크기</label><div class="seg" id="fsSeg"></div><div class="prev">나무 대원본존 지장보살</div></div>
   <div class="set"><label>읽어주는 속도</label><div class="seg" id="rtSeg"></div></div>
-  <div class="set"><label>목소리 높이 (낮을수록 굵고 차분해요)</label><div class="seg" id="ptSeg"></div></div>
+  <div class="set" id="audBox" hidden><label>목소리</label>
+    <p class="tip">스님처럼 낮고 차분한 남성 녹음 목소리로 읽어요.</p>
+    <button class="test" id="bDl">인터넷 없이 듣기 · 전체 음성 내려받기</button>
+    <p class="tip" id="dlInfo" style="margin-top:10px"></p></div>
+  <div class="set" id="ptBox"><label>목소리 높이 (낮을수록 굵고 차분해요)</label><div class="seg" id="ptSeg"></div></div>
   <div class="set"><label>줄마다 목탁 소리</label><div class="seg two" id="mkSeg"></div></div>
   <div class="set" id="vcBox" hidden><label>목소리 고르기</label><div class="vlist" id="vcList"></div></div>
-  <p class="tip">남자 목소리로 바꾸려면 휴대폰 <b>설정 → 일반 → 텍스트 음성 변환</b>에서 엔진 설정을 열고 한국어 남성 음성을 고르세요. 이 앱은 휴대폰에 설정된 목소리로 읽어요.</p>
+  <p class="tip" id="tipPhone">남자 목소리로 바꾸려면 휴대폰 <b>설정 → 일반 → 텍스트 음성 변환</b>에서 엔진 설정을 열고 한국어 남성 음성을 고르세요. 이 앱은 휴대폰에 설정된 목소리로 읽어요.</p>
   <button class="test" id="bTest">목소리 들어보기</button>
 </div></div>
 <div class="toast" id="toast"></div>
@@ -126,7 +130,7 @@ if(!(pos.c>=0 && pos.c<D.length)) pos = {c:0, i:-1};
 if(pos.i >= D[pos.c].l.length) pos.i = -1;
 let quietUntil = 0;
 let ptI = store.get('pt', 1), mkI = store.get('mk', 0), vName = store.get('voice', '');
-let fsI = store.get('fs', 1), rtI = store.get('rt', 1), shown = -1, playing = false, cur = null, wake = null;
+let fsI = store.get('fs', 1), rtI = store.get('rt', 1), shown = -1, playing = false, wake = null;
 const synth = window.speechSynthesis || null;
 let voice = null;
 let kos = [];
@@ -176,18 +180,50 @@ function setPlayUI(){
 async function wakeOn(){ try{ if(navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); }catch(e){} }
 function wakeOff(){ try{ wake && wake.release(); }catch(e){} wake = null; }
 
-function speak(){
-  if(!playing) return;
-  const text = pos.i < 0 ? D[pos.c].t : D[pos.c].l[pos.i];
+let AUD = false, AM = null, tokn = 0;
+const au = new Audio(); au.preload = 'auto';
+const ART = [0.85, 1, 1.15];
+const p2 = n => String(n).padStart(2, '0'), p3 = n => String(n).padStart(3, '0');
+function aurl(c, i){ return 'audio/' + p2(c+1) + '-' + (i < 0 ? 't' : p3(i+1)) + '.mp3'; }
+function short(t){ return t.replace(/\s*제\S+$/, ''); }
+function media(){
+  if(!('mediaSession' in navigator)) return;
+  try{
+    navigator.mediaSession.metadata = new MediaMetadata({ title: pos.i < 0 ? D[pos.c].t : D[pos.c].l[pos.i], artist: NUM[pos.c] + ' ' + short(D[pos.c].t), album: '지장보살본원경', artwork: [{src: 'icon-512.png', sizes: '512x512', type: 'image/png'}] });
+    navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
+  }catch(e){}
+}
+function say(text, id){
+  if(!synth){ stop(); toast('소리 읽기를 할 수 없어요.'); return; }
   const u = new SpeechSynthesisUtterance(text);
   u.lang = 'ko-KR'; if(voice) u.voice = voice; u.rate = RT[rtI][1]; u.pitch = PT[ptI][1];
-  u.onend = () => { if(u === cur && playing) advance(); };
-  u.onerror = ev => { if(u === cur && playing && ev.error !== 'interrupted' && ev.error !== 'canceled'){ stop(); toast('읽기가 멈췄어요. 다시 눌러 주세요.'); } };
-  cur = u;
-  if(MK[mkI][1]){ tok(); setTimeout(() => { if(u === cur && playing) synth.speak(u); }, 380); }
-  else synth.speak(u);
+  u.onend = () => { if(id === tokn && playing) advance(); };
+  u.onerror = ev => { if(id === tokn && playing && ev.error !== 'interrupted' && ev.error !== 'canceled'){ stop(); toast('읽기가 멈췄어요. 다시 눌러 주세요.'); } };
+  synth.speak(u);
 }
-function restart(){ cur = null; synth.cancel(); setTimeout(speak, 80); }
+function speak(){
+  if(!playing) return;
+  const id = ++tokn;
+  const text = pos.i < 0 ? D[pos.c].t : D[pos.c].l[pos.i];
+  media();
+  const run = () => {
+    if(id !== tokn || !playing) return;
+    if(!AUD){ say(text, id); return; }
+    au.src = aurl(pos.c, pos.i);
+    au.playbackRate = ART[rtI]; try{ au.preservesPitch = true; }catch(e){}
+    au.onended = () => { if(id === tokn && playing) advance(); };
+    au.onerror = () => { if(id === tokn && playing) say(text, id); };
+    const pr = au.play();
+    if(pr) pr.catch(err => {
+      if(id !== tokn || !playing) return;
+      if(err && err.name === 'NotAllowedError'){ stop(); toast('읽기 버튼을 다시 눌러 주세요.'); }
+      else say(text, id);
+    });
+  };
+  if(MK[mkI][1]){ tok(); setTimeout(run, 380); } else run();
+}
+function halt(){ tokn++; try{ au.pause(); }catch(e){} if(synth) synth.cancel(); }
+function restart(){ halt(); setTimeout(speak, 80); }
 function advance(){
   if(pos.i < D[pos.c].l.length-1) go(pos.c, pos.i+1);
   else if(pos.c < D.length-1) go(pos.c+1, -1);
@@ -195,11 +231,11 @@ function advance(){
   speak();
 }
 function play(){
-  if(!synth){ toast('이 화면에서는 소리 읽기가 안 돼요. 크롬이나 삼성 인터넷에서 열어 주세요.', 4500); return; }
+  if(!AUD && !synth){ toast('이 화면에서는 소리 읽기가 안 돼요. 크롬이나 삼성 인터넷에서 열어 주세요.', 4500); return; }
   if(MK[mkI][1]) tok();
   playing = true; setPlayUI(); wakeOn(); mark('smooth'); restart();
 }
-function stop(){ playing = false; cur = null; if(synth) synth.cancel(); wakeOff(); setPlayUI(); }
+function stop(){ playing = false; halt(); wakeOff(); setPlayUI(); media(); }
 function jump(c, i){ go(c, i); if(playing) restart(); }
 
 $('bPlay').onclick = () => playing ? stop() : play();
@@ -224,11 +260,20 @@ function drawSet(){
   drawSeg('ptSeg', PT, ptI, k => { ptI = k; store.set('pt', k); drawSet(); if(playing) restart(); });
   drawSeg('mkSeg', MK, mkI, k => { mkI = k; store.set('mk', k); drawSet(); if(k) tok(); });
   pickVoice();
-  $('vcBox').hidden = kos.length < 2;
+  $('audBox').hidden = !AUD; $('ptBox').hidden = AUD; $('tipPhone').hidden = AUD;
+  if(AUD && !dlBusy) $('dlInfo').textContent = store.get('dl', 0) === AM.v ? '✔ 전체 저장됨 · 인터넷 없이 들을 수 있어요' : '와이파이에서 한 번 눌러 두면 인터넷 없이도 들을 수 있어요. (약 20MB)';
+  $('vcBox').hidden = AUD || kos.length < 2;
   $('vcList').innerHTML = kos.map((v, k) => '<button data-k="'+k+'"'+(voice && v.name === voice.name ? ' class="sel"' : '')+'>'+esc(v.name)+'</button>').join('');
   $('vcList').onclick = e => { const b = e.target.closest('button'); if(!b) return; voice = kos[+b.dataset.k]; vName = voice.name; store.set('voice', vName); drawSet(); sample(); };
 }
 function sample(){
+  if(AUD){
+    if(playing) stop();
+    halt(); if(MK[mkI][1]) tok();
+    au.src = aurl(pos.c, pos.i); au.playbackRate = ART[rtI]; au.onended = null; au.onerror = () => toast('음성 파일을 불러오지 못했어요.');
+    setTimeout(() => { const pr = au.play(); if(pr) pr.catch(() => {}); }, MK[mkI][1] ? 380 : 0);
+    return;
+  }
   if(!synth){ toast('이 화면에서는 소리 읽기가 안 돼요.'); return; }
   if(playing) stop();
   synth.cancel();
@@ -238,6 +283,41 @@ function sample(){
   setTimeout(() => synth.speak(u), MK[mkI][1] ? 380 : 60);
 }
 $('bTest').onclick = sample;
+let dlBusy = false;
+async function dlAll(){
+  if(dlBusy) return;
+  if(!('caches' in window)){ toast('이 화면에서는 내려받기가 안 돼요. 설치한 앱에서 해 주세요.'); return; }
+  dlBusy = true;
+  const urls = [];
+  D.forEach((d, c) => { urls.push(aurl(c, -1)); d.l.forEach((x, i) => urls.push(aurl(c, i))); });
+  const name = 'jijang-audio-' + AM.v;
+  try{ for(const k of await caches.keys()) if(k.startsWith('jijang-audio-') && k !== name && k !== 'jijang-audio-rt') await caches.delete(k); }catch(e){}
+  const cache = await caches.open(name);
+  let k = 0, ok = 0, bad = 0;
+  const info = $('dlInfo');
+  const work = async () => {
+    while(k < urls.length){
+      const u = urls[k++];
+      try{ if(!(await cache.match(u))){ const r = await fetch(u, {cache: 'no-store'}); if(!r.ok) throw 0; await cache.put(u, r); } ok++; }
+      catch(e){ bad++; }
+      info.textContent = '내려받는 중… ' + (ok + bad) + ' / ' + urls.length;
+    }
+  };
+  await Promise.all([1, 2, 3, 4, 5, 6].map(work));
+  dlBusy = false;
+  if(bad){ info.textContent = '일부(' + bad + '개)를 받지 못했어요. 와이파이에서 다시 눌러 주세요.'; }
+  else { store.set('dl', AM.v); info.textContent = '✔ 전체 저장됨 · 인터넷 없이 들을 수 있어요'; toast('다 받았어요. 이제 인터넷 없이도 읽어줘요.'); }
+}
+$('bDl').onclick = dlAll;
+if('mediaSession' in navigator){
+  try{
+    navigator.mediaSession.setActionHandler('play', () => { if(!playing) play(); });
+    navigator.mediaSession.setActionHandler('pause', () => { if(playing) stop(); });
+    navigator.mediaSession.setActionHandler('nexttrack', () => $('bNext').onclick());
+    navigator.mediaSession.setActionHandler('previoustrack', () => $('bPrev').onclick());
+  }catch(e){}
+}
+fetch('audio/manifest.json', {cache: 'no-cache'}).then(r => r.ok ? r.json() : null).then(m => { if(m && m.count){ AM = m; AUD = true; } }).catch(() => {});
 function open(id){ if(id === 'sList') drawList(); else drawSet(); $(id).classList.add('open'); }
 function close(){ document.querySelectorAll('.sheet').forEach(s => s.classList.remove('open')); }
 $('bList').onclick = () => open('sList');
@@ -268,7 +348,6 @@ requestAnimationFrame(() => {
   mark(saved ? 'auto' : false);
   if(saved) toast('지난번 읽던 곳: ' + NUM[pos.c] + ' ' + D[pos.c].t.replace(/\s*제\S+$/, '') + (pos.i >= 0 ? ' · ' + (pos.i+1) + '번째 줄' : ''), 3500);
 });
-if(!synth) toast('이 화면에서는 소리 읽기가 안 될 수 있어요.', 3000);
 if('serviceWorker' in navigator){ window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {})); }
 }
 </script>

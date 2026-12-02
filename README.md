@@ -12,7 +12,7 @@
 
 1. GitHub에서 새 저장소를 만듭니다 (예: `jijang`, Public).
 2. **Add file → Upload files**로 이 폴더의 파일을 모두 올립니다.
-   `index.html`, `manifest.webmanifest`, `sw.js`, `icon-192.png`, `icon-512.png`
+   `index.html`, `manifest.webmanifest`, `sw.js`, `icon-192.png`, `icon-512.png`, `tools/`, `.github/`
 3. **Settings → Pages**에서 Source를 `Deploy from a branch`, Branch를 `main` / `(root)`로 두고 Save.
 4. 1~2분 뒤 `https://<아이디>.github.io/jijang/` 주소로 열립니다.
 
@@ -24,11 +24,17 @@
 
 삼성 인터넷이라면 메뉴(≡) → **현재 페이지 추가 → 홈 화면**.
 
-## 남자 목소리로 바꾸기
+## 남성 녹음 목소리 (audio 폴더)
 
-이 앱은 휴대폰에 설정된 음성으로 읽습니다.
-휴대폰 **설정 → 일반 → 텍스트 음성 변환**에서 엔진(삼성 또는 Google) 옆 설정을 열고,
-한국어 음성 중 남성 목소리를 고르면 됩니다. 앱의 **설정 → 목소리 높이**를 "낮게"로 하면 더 굵고 차분하게 들립니다.
+경문 645줄(품 제목 포함)을 한국어 남성 음성(ko-KR-InJoonNeural)으로 미리 만든 mp3로 읽습니다.
+`audio/` 폴더가 있으면 앱이 자동으로 녹음 목소리를 쓰고, 없으면 휴대폰 음성으로 읽습니다.
+
+- 만드는 곳: `.github/workflows/make-audio.yml` (GitHub Actions)
+- `tools/` 폴더가 바뀌어 올라오면 자동으로 실행되고, **Actions → 음성 파일 만들기 → Run workflow**로 직접 실행할 수도 있습니다.
+- 목소리·속도·높이는 `tools/gen_audio.py` 위쪽의 `VOICE`, `RATE`, `PITCH`에서 바꿉니다.
+  바꾼 뒤 전부 다시 만들려면 `audio/` 폴더를 지우고 `AUDIO_VERSION`을 올려서 실행하세요.
+- 앱의 **설정 → 전체 음성 내려받기**를 와이파이에서 한 번 누르면 인터넷 없이도 녹음 목소리로 읽습니다.
+- 음성은 비공식 도구(edge-tts)로 마이크로소프트 음성 서비스에서 받아 온 것입니다. 개인·가족용으로 쓰세요.
 
 ## 내용을 고쳐서 다시 올릴 때
 
